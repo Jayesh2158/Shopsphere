@@ -56,9 +56,9 @@ else
 fi
 
 # Check for .env file
-echo -e "${BLUE}🔐 Checking OpenAI API configuration...${NC}"
-if [ -z "$OPENAI_API_KEY" ]; then
-    echo -e "${YELLOW}⚠️  OPENAI_API_KEY environment variable not set${NC}"
+echo -e "${BLUE}🔐 Checking Groq API configuration...${NC}"
+if [ -z "$GROQ_API_KEY" ]; then
+    echo -e "${YELLOW}⚠️  GROQ_API_KEY environment variable not set${NC}"
     
     if [ -f "$SCRIPT_DIR/.env" ]; then
         echo -e "${GREEN}✅ Found .env file, loading variables...${NC}"
@@ -68,10 +68,10 @@ if [ -z "$OPENAI_API_KEY" ]; then
     else
         echo -e "${YELLOW}   Or create a .env file:${NC}"
         echo -e "${BLUE}   cp .env.example .env${NC}"
-        echo -e "${BLUE}   # Then edit .env and add: OPENAI_API_KEY=sk-...${NC}\n"
+        echo -e "${BLUE}   # Then edit .env and add: GROQ_API_KEY=gsk_...${NC}\n"
     fi
 else
-    echo -e "${GREEN}✅ OPENAI_API_KEY is set${NC}\n"
+    echo -e "${GREEN}✅ GROQ_API_KEY is set${NC}\n"
 fi
 
 # Run test environment script if available

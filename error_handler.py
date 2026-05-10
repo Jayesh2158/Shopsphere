@@ -1,6 +1,6 @@
 """
 ShopSphere Error Handling & Recovery System
-Handles Google Gemini API errors, quota limits, rate limiting, and token exhaustion
+Handles Groq API errors, quota limits, rate limiting, and token exhaustion
 """
 
 import os
@@ -46,19 +46,28 @@ class ShopSphereError(Exception):
 class QuotaExceededError(ShopSphereError):
     """Raised when API quota is exceeded"""
     
-    def __init__(self, retry_after: int = 3600):
+    def __init__(self, retry_after: int = 3600, is_free_tier: bool = False):
+        quota_type = "Free Tier" if is_free_tier else "Paid Plan"
+        
         super().__init__(
-            message="Google Gemini API quota exceeded",
+            message=f"Groq API quota exceeded ({quota_type})",
             severity=ErrorSeverity.CRITICAL,
             error_code="429",
             retry_after=retry_after,
             user_message=(
-                "⚠️ API quota exceeded. Your Google Cloud account has hit its usage limit.\n\n"
-                "**Actions:**\n"
-                "1. Check your Google billing: https://console.cloud.google.com/billing\n"
-                "2. Verify your plan has available credits\n"
-                "3. Try again after billing cycle resets\n"
-                f"4. Estimated retry time: {retry_after // 3600}h"
+                f"⚠️ **{quota_type} Quota Exhausted**\n\n"
+                f"Your Groq API {quota_type.lower()} has exceeded its usage limit.\n\n"
+                f"**Quick Fix Options:**\n"
+                f"1. **Enable Paid Tier** (fastest):\n"
+                f"   → https://console.groq.com\n"
+                f"   → Add credit card to enable pay-as-you-go\n"
+                f"   → Takes 2-3 minutes\n\n"
+                f"2. **Wait for Reset** (if free tier):\n"
+                f"   → Free quotas reset every 24 hours\n"
+                f"   → Next available: ~{retry_after // 3600}h from now\n\n"
+                f"3. **Check Full Guide:**\n"
+                f"   → See QUOTA_RESOLUTION_GUIDE.md in project\n\n"
+                f"**Status:** Retrying automatically..."
             ),
         )
 
@@ -68,7 +77,7 @@ class RateLimitError(ShopSphereError):
     
     def __init__(self, retry_after: int = 60):
         super().__init__(
-            message="Google Gemini API rate limit exceeded",
+            message="Groq API rate limit exceeded",
             severity=ErrorSeverity.WARNING,
             error_code="429",
             retry_after=retry_after,
@@ -85,15 +94,15 @@ class InvalidAPIKeyError(ShopSphereError):
     
     def __init__(self):
         super().__init__(
-            message="Invalid Google API key",
+            message="Invalid Groq API key",
             severity=ErrorSeverity.CRITICAL,
             error_code="401",
             user_message=(
                 "❌ **Invalid API Key**\n\n"
-                "Your Google API key is missing or invalid.\n\n"
+                "Your Groq API key is missing or invalid.\n\n"
                 "**Actions:**\n"
-                "1. Get your key: https://console.cloud.google.com\n"
-                "2. Update .env: `GOOGLE_API_KEY=...`\n"
+                "1. Get your key: https://console.groq.com\n"
+                "2. Update .env: `GROQ_API_KEY=...`\n"
                 "3. Restart the app"
             ),
         )
@@ -119,14 +128,14 @@ class TokenLimitError(ShopSphereError):
 
 
 class ServerError(ShopSphereError):
-    """Raised when OpenAI server has issues"""
+    """Raised when LLM provider server has issues"""
     
     def __init__(self, status_code: int, retry_after: int = 30):
         message = {
-            500: "OpenAI internal server error",
-            502: "OpenAI bad gateway",
-            503: "OpenAI service unavailable",
-        }.get(status_code, f"OpenAI server error ({status_code})")
+            500: "Provider internal server error",
+            502: "Provider bad gateway",
+            503: "Provider service unavailable",
+        }.get(status_code, f"Provider server error ({status_code})")
         
         super().__init__(
             message=message,
@@ -134,15 +143,34 @@ class ServerError(ShopSphereError):
             error_code=str(status_code),
             retry_after=retry_after,
             user_message=(
-                f"🔧 **OpenAI Service Issue** ({status_code})\n\n"
-                f"OpenAI is temporarily unavailable.\n\n"
+                f"🔧 **Provider Service Issue** ({status_code})\n\n"
+                f"The LLM provider is temporarily unavailable.\n\n"
                 f"**Please try again in {retry_after} seconds.**"
             ),
         )
 
 
+class ModelDecommissionedError(ShopSphereError):
+    """Raised when selected model is deprecated/decommissioned."""
+
+    def __init__(self):
+        super().__init__(
+            message="Requested model is decommissioned",
+            severity=ErrorSeverity.CRITICAL,
+            error_code="model_decommissioned",
+            user_message=(
+                "❌ **Model No Longer Supported**\n\n"
+                "The configured model has been decommissioned on Groq.\n\n"
+                "**Recommended fix:**\n"
+                "1. Update `.env`: `GROQ_MODEL=llama-3.3-70b-versatile`\n"
+                "2. Optional low-latency fallback: `GROQ_MODEL=llama-3.1-8b-instant`\n"
+                "3. Restart the app"
+            ),
+        )
+
+
 class ErrorHandler:
-    """Centralized error handler for Google Gemini API errors"""
+    """Centralized error handler for Groq API errors"""
     
     def __init__(self, max_retries: int = 3):
         self.max_retries = max_retries
@@ -151,7 +179,7 @@ class ErrorHandler:
     
     def handle_openai_error(self, error: Exception) -> ShopSphereError:
         """
-        Convert API error to ShopSphereError (works with OpenAI and Gemini)
+        Convert API error to ShopSphereError (works with OpenAI-compatible APIs)
         
         Args:
             error: Exception from API call
@@ -160,12 +188,16 @@ class ErrorHandler:
             ShopSphereError with appropriate handling
         """
         error_str = str(error)
-        logger.error(f"OpenAI Error: {error_str}")
+        logger.error(f"API Error: {error_str}")
+        
+        # Check if it's a free-tier quota exhaustion
+        is_free_tier = "free_tier" in error_str.lower() or "FreeTier" in error_str
         
         # Parse error code
         if "insufficient_quota" in error_str or "429" in error_str:
-            if "insufficient_quota" in error_str:
-                return QuotaExceededError(retry_after=3600)
+            if "insufficient_quota" in error_str or "quota exceeded" in error_str.lower():
+                # Quota exhaustion - determine if free or paid
+                return QuotaExceededError(retry_after=3600, is_free_tier=is_free_tier)
             else:
                 return RateLimitError(retry_after=60)
         
@@ -174,6 +206,9 @@ class ErrorHandler:
         
         elif "context_length_exceeded" in error_str:
             return TokenLimitError(tokens_used=4096, tokens_limit=4096)
+
+        elif "model_decommissioned" in error_str or "decommissioned" in error_str.lower():
+            return ModelDecommissionedError()
         
         elif "500" in error_str or "502" in error_str or "503" in error_str:
             status_code = 500

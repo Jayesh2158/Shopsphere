@@ -19,9 +19,9 @@ logger = logging.getLogger(__name__)
 
 
 class TokenCounter:
-    """Count tokens before sending requests to OpenAI"""
+    """Count tokens before sending requests to LLM provider"""
     
-    def __init__(self, model: str = "gpt-4o-mini"):
+    def __init__(self, model: str = "llama-3.3-70b-versatile"):
         self.model = model
         self.encoding = None
         self.total_tokens_used = 0
@@ -180,12 +180,10 @@ class RateLimiter:
         
         # Check tokens per minute
         tokens_last_minute = sum(
-            t for t in self.token_usage_times
+            t["tokens"] for t in self.token_usage_times
             if t["time"] > minute_ago
         )
-        total_tokens = sum(t["tokens"] for t in [{"tokens": tokens}])
-        
-        if tokens_last_minute + total_tokens > self.tokens_per_minute:
+        if tokens_last_minute + tokens > self.tokens_per_minute:
             return {
                 "allowed": False,
                 "reason": "token_limit",

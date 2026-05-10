@@ -10,7 +10,7 @@ import os
 import time
 from pathlib import Path
 from dotenv import load_dotenv
-from langchain_google_genai import ChatGoogleGenerativeAI
+from llm_factory import initialize_llm
 
 # ─────────────────────────────────────────────
 # ENVIRONMENT SETUP
@@ -100,7 +100,7 @@ st.markdown("""
 # SIDEBAR NAVIGATION
 # ─────────────────────────────────────────────
 with st.sidebar:
-    st.image("https://via.placeholder.com/150x50?text=ShopSphere", use_container_width=True)
+    st.image("https://via.placeholder.com/150x50?text=ShopSphere", width="stretch")
     st.title("🛍️ ShopSphere")
     st.divider()
     
@@ -114,10 +114,10 @@ with st.sidebar:
     st.subheader("Quick Links")
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("🛒 Cart", use_container_width=True):
+        if st.button("🛒 Cart", width="stretch"):
             st.info("Cart feature coming soon!")
     with col2:
-        if st.button("❤️ Wishlist", use_container_width=True):
+        if st.button("❤️ Wishlist", width="stretch"):
             st.info("Wishlist feature coming soon!")
 
 # ─────────────────────────────────────────────
@@ -135,7 +135,7 @@ if "init_attempted" not in st.session_state:
 if "llm" not in st.session_state and not st.session_state.init_attempted:
     st.session_state.init_attempted = True
     try:
-        st.session_state.llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0)
+        st.session_state.llm = initialize_llm()
         st.session_state.product_agent = build_product_agent(st.session_state.llm)
         st.session_state.order_agent = build_order_agent(st.session_state.llm)
         st.session_state.llm_error = None
@@ -159,8 +159,8 @@ if "llm" not in st.session_state and not st.session_state.init_attempted:
             if st.button("📋 View Setup Guide"):
                 st.info("""
                 **Quick Setup Guide:**
-                1. Check your API key: https://console.cloud.google.com
-                2. Update .env file: `GOOGLE_API_KEY=...`
+                1. Check your API key: https://console.groq.com
+                2. Update .env file: `GROQ_API_KEY=...`
                 3. Restart the app
                 """)
         st.stop()
@@ -261,7 +261,7 @@ elif page == "🔍 Product Search":
         with col3:
             max_price = st.number_input("Max Price ($)", value=10000.0, min_value=0.0)
         
-        if st.button("🔎 Search Products", type="primary", use_container_width=True):
+        if st.button("🔎 Search Products", type="primary", width="stretch"):
             if query:
                 with st.spinner("Searching..."):
                     try:
@@ -301,7 +301,7 @@ elif page == "🔍 Product Search":
         cols = st.columns(5)
         for idx, (display, cat) in enumerate(categories.items()):
             with cols[idx]:
-                if st.button(display, use_container_width=True):
+                if st.button(display, width="stretch"):
                     with st.spinner(f"Loading {cat}..."):
                         try:
                             query = f"Show me all products in the {cat} category"
@@ -319,7 +319,7 @@ elif page == "🔍 Product Search":
         st.subheader("Personalized Recommendations")
         user_id = st.text_input("Enter your User ID", placeholder="e.g., USR-001")
         
-        if st.button("Get Recommendations", type="primary", use_container_width=True):
+        if st.button("Get Recommendations", type="primary", width="stretch"):
             if user_id:
                 with st.spinner("Finding recommendations..."):
                     try:
@@ -353,7 +353,7 @@ elif page == "📦 Orders":
         with col2:
             email = st.text_input("Email Address", placeholder="john.doe@email.com")
         
-        if st.button("📍 Track Order", type="primary", use_container_width=True):
+        if st.button("📍 Track Order", type="primary", width="stretch"):
             if order_id and email:
                 with st.spinner("Retrieving order..."):
                     try:
@@ -380,7 +380,7 @@ elif page == "📦 Orders":
             reason = st.text_area("Cancellation Reason", 
                 placeholder="e.g., Changed my mind, Found better price")
         
-        if st.button("❌ Cancel Order", type="secondary", use_container_width=True):
+        if st.button("❌ Cancel Order", type="secondary", width="stretch"):
             if cancel_order_id and reason:
                 with st.spinner("Processing cancellation..."):
                     try:
@@ -404,7 +404,7 @@ elif page == "📦 Orders":
             placeholder="e.g., 1Z999AA10123456784"
         )
         
-        if st.button("📦 Track Shipment", type="primary", use_container_width=True):
+        if st.button("📦 Track Shipment", type="primary", width="stretch"):
             if tracking_number:
                 with st.spinner("Tracking package..."):
                     try:
@@ -432,7 +432,7 @@ elif page == "📦 Orders":
         
         st.info("Available codes: **SUMMER20** (20% off, min $50), **SAVE10** (10% off, min $30), **WELCOME15** (15% off)")
         
-        if st.button("✅ Apply Coupon", type="primary", use_container_width=True):
+        if st.button("✅ Apply Coupon", type="primary", width="stretch"):
             if coupon_code and cart_total > 0:
                 with st.spinner("Applying coupon..."):
                     try:
@@ -635,7 +635,7 @@ elif page == "⚙️ Settings":
     
     Intelligent Retail Assistant Platform powered by:
     - 🤖 LangChain Multi-Agent Orchestration
-    - 📡 OpenAI GPT-4 LLM
+    - 📡 Groq LLM
     - 🌐 Real-time Product & Order Management
     - 🎯 Personalized Recommendations
     

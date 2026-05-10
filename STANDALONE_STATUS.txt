@@ -134,8 +134,8 @@
 
   Expected output:
   ✅ .env exists
-  ✅ OPENAI_API_KEY set
-  ✅ ChatOpenAI initialized
+  ✅ GROQ_API_KEY set
+  ✅ Groq model initialized
   ✅ Error handler working
   ✅ Token monitoring working
 
@@ -162,10 +162,10 @@
 🔗 USEFUL LINKS
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  OpenAI API Status:      https://status.openai.com
-  Get API Keys:           https://platform.openai.com/api-keys
-  Billing:                https://platform.openai.com/account/billing/overview
-  Error Codes:            https://platform.openai.com/docs/guides/error-codes/api-errors
+  Groq Console:           https://console.groq.com
+  API Docs:               https://console.groq.com/docs
+  Account & Billing:      https://console.groq.com
+  Error Codes:            https://console.groq.com/docs
   Tavily (Optional):      https://app.tavily.com
 
 

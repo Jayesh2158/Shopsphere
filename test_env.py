@@ -33,13 +33,16 @@ print("\n🔑 Checking environment variables:")
 print("-" * 70)
 
 required_vars = {
-    "GOOGLE_API_KEY": "Google Gemini API Key (REQUIRED)",
+    "GROQ_API_KEY": "Groq API Key (REQUIRED, legacy GROK_API_KEY accepted)",
     "TAVILY_API_KEY": "Tavily API Key (Optional)",
 }
 
 results = {}
 for var_name, description in required_vars.items():
     value = os.getenv(var_name)
+    if var_name == "GROQ_API_KEY" and not value:
+        # Backward compatibility with older env naming
+        value = os.getenv("GROK_API_KEY")
     is_set = value is not None and value.strip() != ""
     
     if is_set:
@@ -58,18 +61,18 @@ for var_name, description in required_vars.items():
 
 print("-" * 70)
 
-# Test LangChain Gemini initialization
-print("\n🤖 Testing LangChain Gemini initialization...")
+# Test Groq initialization
+print("\n🤖 Testing Groq initialization...")
 try:
-    from langchain_google_genai import ChatGoogleGenerativeAI
-    
-    llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0)
-    print(f"✅ ChatGoogleGenerativeAI initialized successfully")
-    print(f"   Model: gemini-2.0-flash")
+    from llm_factory import initialize_llm
+
+    llm = initialize_llm()
+    print(f"✅ Groq LLM initialized successfully")
+    print(f"   Model: {getattr(llm, 'model_name', 'configured-by-env')}")
     print(f"   Temperature: 0")
     
 except Exception as e:
-    print(f"❌ Failed to initialize ChatGoogleGenerativeAI: {str(e)}")
+    print(f"❌ Failed to initialize Groq LLM: {str(e)}")
 
 # Test error handler
 print("\n🛡️ Testing Error Handling System...")
@@ -133,18 +136,18 @@ print("\n" + "=" * 70)
 print("📊 Summary:")
 print("=" * 70)
 
-openai_set = results.get("GOOGLE_API_KEY", False)
+openai_set = results.get("GROQ_API_KEY", False)
 tavily_set = results.get("TAVILY_API_KEY", False)
 
 if openai_set:
-    print("✅ GOOGLE_API_KEY is configured")
+    print("✅ GROQ_API_KEY is configured")
     print("   → Streamlit app can run")
     print("   → Part A, B, C agents can run")
     print("   → Error handling active")
     print("   → Token monitoring active")
 else:
-    print("⚠️  GOOGLE_API_KEY is NOT configured")
-    print("   → Add it to .env: GOOGLE_API_KEY=...")
+    print("⚠️  GROQ_API_KEY is NOT configured")
+    print("   → Add it to .env: GROQ_API_KEY=...")
 
 if tavily_set:
     print("\n✅ TAVILY_API_KEY is configured")
@@ -156,7 +159,7 @@ else:
 print("\n" + "=" * 70)
 print("🚀 Ready to Launch:")
 print("=" * 70)
-print("  1. Ensure GOOGLE_API_KEY is in .env")
+print("  1. Ensure GROQ_API_KEY is in .env")
 print("  2. Run: ./run.sh")
 print("  3. Or manually:")
 print("     source venv/bin/activate")

@@ -17,10 +17,10 @@ load_dotenv()
 from langchain.tools import tool
 from langchain_community.tools.tavily_search import TavilySearchResults
 from langchain_core.messages import HumanMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.prebuilt import create_react_agent
 from typing import Optional
 import json
+from llm_factory import initialize_llm
 
 # ─────────────────────────────────────────────
 # Re-use the 4 tools from Part A
@@ -308,8 +308,8 @@ if __name__ == "__main__":
     print("="*70)
 
     # B.1 — Init LLM and create deep agent
-    # NOTE: Set GOOGLE_API_KEY and TAVILY_API_KEY environment variables.
-    llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0)
+    # NOTE: Uses Groq configuration from .env (GROQ_API_KEY, GROQ_MODEL)
+    llm = initialize_llm()
     deep_agent = create_deep_agent(all_tools, llm)
 
     # B.2 — Local-only query (should use get_order_status, NOT Tavily)

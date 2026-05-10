@@ -19,10 +19,10 @@ load_dotenv()
 # ─────────────────────────────────────────────
 from langchain.tools import tool
 from langchain_core.messages import HumanMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.prebuilt import create_react_agent
 import json
 import re
+from llm_factory import initialize_llm
 
 # ─────────────────────────────────────────────
 # ═══ PRODUCT AGENT TOOLS (5) ═══
@@ -577,8 +577,8 @@ REFLECTION_C5 = """
 # ─────────────────────────────────────────────
 
 if __name__ == "__main__":
-    # NOTE: Set GOOGLE_API_KEY environment variable before running.
-    llm = ChatGoogleGenerativeAI(model="gemini-2.0-flash", temperature=0)
+    # NOTE: Uses Groq configuration from .env (GROQ_API_KEY, GROQ_MODEL)
+    llm = initialize_llm()
 
     # C.1 — Build specialized agents
     print("\n" + "="*70)
