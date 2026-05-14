@@ -28,7 +28,7 @@ from llm_factory import initialize_llm
 # ─────────────────────────────────────────────
 
 @tool
-def search_products(query: str, category: str = "all", max_price: float = 10000.0) -> str:
+def search_products(query: str = "", category: str = "all", max_price: float = 10000.0) -> str:
     """
     Search for products in the ShopSphere catalog based on keywords, category, and price.
 

@@ -35,6 +35,7 @@ def search_products(query: str, category: str = "all", max_price: float = 10000.
 
     Args:
         query (str): Keyword or phrase to search (e.g., 'wireless headphones').
+                     If empty, returns top items in the specified category.
         category (str): Product category filter — 'electronics', 'footwear', 'clothing',
                         'sports', 'home', or 'all'. Defaults to 'all'.
         max_price (float): Maximum price in USD. Defaults to 10000.0 (no effective limit).
@@ -54,14 +55,26 @@ def search_products(query: str, category: str = "all", max_price: float = 10000.
         {"product_id": "P008", "name": "Yoga Mat Pro 6mm", "category": "sports", "price": 45.0, "rating": 4.3, "availability": "In Stock"},
         {"product_id": "P009", "name": "Resistance Band Set", "category": "sports", "price": 29.0, "rating": 4.2, "availability": "In Stock"},
     ]
-    q = query.lower()
-    results = [i for i in catalog if q in i["name"].lower()
-               and (category == "all" or i["category"] == category.lower())
-               and i["price"] <= max_price]
-    if not results:
-        results = [i for i in catalog if i["price"] <= max_price
-                   and (category == "all" or i["category"] == category.lower())][:3]
-    return json.dumps({"query": query, "results": results, "total": len(results)}, indent=2)
+    
+    # Input validation - handle empty query
+    q = query.strip().lower() if query else ""
+    
+    # Filter by category and price first
+    filtered_by_cat_price = [i for i in catalog if i["price"] <= max_price
+                              and (category == "all" or i["category"] == category.lower())]
+    
+    # If query is empty, return all items in category/price range
+    if not q:
+        results = filtered_by_cat_price
+    else:
+        # Search by keyword
+        results = [i for i in filtered_by_cat_price if q in i["name"].lower()]
+    
+    # If no keyword match, return filtered results anyway
+    if not results and q:
+        results = filtered_by_cat_price[:3]
+    
+    return json.dumps({"query": query or "(browse all)", "results": results, "total": len(results)}, indent=2)
 
 
 @tool

@@ -15,9 +15,11 @@ print("=" * 70)
 
 # Get the script directory
 script_dir = Path(__file__).parent
-env_path = script_dir / ".env"
+project_root = script_dir.parent
+env_path = project_root / ".env"
 
 print(f"\n📁 Project location: {script_dir}")
+print(f"📁 Project root: {project_root}")
 print(f"🔍 Looking for .env at: {env_path}")
 print(f"✅ .env exists: {env_path.exists()}")
 

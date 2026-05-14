@@ -38,6 +38,13 @@ from token_monitor import (
     rate_limiter,
     token_budget,
 )
+from guardrails import (
+    InputValidator,
+    OutputFilter,
+    APIKeyValidator,
+    SafetyLevel,
+    GuardrailConfig,
+)
 
 # Add the Shopsphere module to path
 # Import the multi-agent components
@@ -123,6 +130,21 @@ with st.sidebar:
 # ─────────────────────────────────────────────
 # INITIALIZE SESSION STATE
 # ─────────────────────────────────────────────
+
+# ✅ GUARDRAIL: Validate API keys at startup
+groq_key = os.getenv("GROK_API_KEY") or os.getenv("GROQ_API_KEY")
+is_valid_groq, msg_groq = APIKeyValidator.validate_groq_key(groq_key)
+if not is_valid_groq:
+    st.error(f"🔑 API Configuration Error: {msg_groq}")
+    st.info("Please check your .env file and ensure GROK_API_KEY or GROQ_API_KEY is set correctly.")
+    st.stop()
+
+tavily_key = os.getenv("TAVILY_API_KEY")
+if tavily_key:
+    is_valid_tavily, msg_tavily = APIKeyValidator.validate_tavily_key(tavily_key)
+    if not is_valid_tavily:
+        st.warning(f"⚠️ Tavily API: {msg_tavily} - Web search features disabled")
+
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 if "cart" not in st.session_state:
@@ -263,15 +285,36 @@ elif page == "🔍 Product Search":
         
         if st.button("🔎 Search Products", type="primary", width="stretch"):
             if query:
+                # ✅ GUARDRAIL: Validate query
+                is_valid, error_msg, sanitized_query = InputValidator.validate_query(
+                    query, 
+                    safety_level=GuardrailConfig.get_safety_level(os.getenv("ENV", "production"))
+                )
+                
+                if not is_valid:
+                    st.error(f"❌ Invalid query: {error_msg}")
+                    st.stop()
+                
+                # ✅ GUARDRAIL: Validate price
+                is_valid_price, error_msg_price = InputValidator.validate_price(max_price)
+                if not is_valid_price:
+                    st.error(f"❌ Invalid price: {error_msg_price}")
+                    st.stop()
+                
                 with st.spinner("Searching..."):
                     try:
                         # Call the orchestrator to route and process the query
-                        search_query = f"Search for {query} in {category} category with max price ${max_price}"
+                        search_query = f"Search for {sanitized_query} in {category} category with max price ${max_price}"
                         result = orchestrate(
                             search_query,
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
+                        
+                        # ✅ GUARDRAIL: Filter response
+                        is_safe, warning, filtered_response = OutputFilter.filter_response(result["response"])
+                        if warning:
+                            st.warning(f"⚠️ {warning}")
                         
                         # Display results
                         st.success("Search completed!")
@@ -279,7 +322,7 @@ elif page == "🔍 Product Search":
                         col1, col2 = st.columns([3, 1])
                         with col1:
                             st.write("**AI Agent Response:**")
-                            st.info(result["response"])
+                            st.info(filtered_response)
                         with col2:
                             st.metric("Agent Used", result["agent_used"].upper())
                         
@@ -483,6 +526,16 @@ elif page == "💬 AI Assistant":
     user_input = st.chat_input("Ask me anything about products, orders, or shopping...")
     
     if user_input:
+        # ✅ GUARDRAIL: Validate user input
+        is_valid, error_msg, sanitized_input = InputValidator.validate_query(
+            user_input,
+            safety_level=GuardrailConfig.get_safety_level(os.getenv("ENV", "production"))
+        )
+        
+        if not is_valid:
+            st.error(f"❌ Invalid input: {error_msg}")
+            st.stop()
+        
         # Check token budget before processing
         if token_budget.is_daily_limit_exceeded():
             st.error("❌ Daily token limit exceeded. Please try again tomorrow.")
@@ -500,13 +553,13 @@ elif page == "💬 AI Assistant":
             st.stop()
         
         # Check if message will exceed token limit
-        estimated_tokens = token_counter.count_tokens(user_input)
-        if token_counter.will_exceed_limit(user_input, estimated_tokens + 500, limit=3500):
+        estimated_tokens = token_counter.count_tokens(sanitized_input)
+        if token_counter.will_exceed_limit(sanitized_input, estimated_tokens + 500, limit=3500):
             st.error("⚠️ Your message is too long. Please use shorter queries.")
             st.stop()
         
         # Add user message to history
-        st.session_state.chat_history.append({"role": "user", "content": user_input})
+        st.session_state.chat_history.append({"role": "user", "content": sanitized_input})
         
         with st.chat_message("user"):
             st.markdown(user_input)

@@ -26,12 +26,13 @@ from llm_factory import initialize_llm
 # ─────────────────────────────────────────────
 
 @tool
-def search_products(query: str, category: str = "all", max_price: float = 10000.0) -> str:
+def search_products(query: str = "", category: str = "all", max_price: float = 10000.0) -> str:
     """
     Search for products in the ShopSphere catalog based on keywords, category, and price.
 
     Args:
         query (str): The search keyword or phrase (e.g., 'running shoes', 'wireless earbuds').
+                     If empty, returns top items in the specified category.
         category (str): Product category to filter results. Options include 'electronics',
                         'clothing', 'footwear', 'home', 'sports', or 'all'. Defaults to 'all'.
         max_price (float): Maximum price filter in USD. Only products at or below this price
@@ -53,21 +54,26 @@ def search_products(query: str, category: str = "all", max_price: float = 10000.
         {"product_id": "P008", "name": "Yoga Mat Pro 6mm", "category": "sports", "price": 45.0, "rating": 4.3, "availability": "In Stock"},
     ]
 
-    query_lower = query.lower()
-    results = []
-    for item in catalog:
-        name_match = query_lower in item["name"].lower()
-        cat_match = (category == "all") or (item["category"] == category.lower())
-        price_match = item["price"] <= max_price
-        if name_match and cat_match and price_match:
-            results.append(item)
+    # Input validation - handle empty query
+    query_lower = query.strip().lower() if query else ""
+    
+    # Filter by category and price first
+    filtered_by_cat_price = [i for i in catalog if i["price"] <= max_price and
+                              (category == "all" or i["category"] == category.lower())]
+    
+    # If query is empty, return all items in category/price range
+    if not query_lower:
+        results = filtered_by_cat_price
+    else:
+        # Search by keyword
+        results = [item for item in filtered_by_cat_price
+                   if query_lower in item["name"].lower()]
+    
+    # If no keyword match, return filtered results anyway
+    if not results and query_lower:
+        results = filtered_by_cat_price[:3]
 
-    if not results:
-        # Broad fallback — return items matching just price + category
-        results = [i for i in catalog if i["price"] <= max_price and
-                   (category == "all" or i["category"] == category.lower())][:3]
-
-    return json.dumps({"query": query, "results": results, "total_found": len(results)}, indent=2)
+    return json.dumps({"query": query or "(browse all)", "results": results, "total_found": len(results)}, indent=2)
 
 
 @tool

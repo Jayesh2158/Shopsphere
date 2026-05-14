@@ -11,6 +11,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+PROJECT_ROOT="$( cd "$SCRIPT_DIR/.." && pwd )"
 
 echo -e "${BLUE}════════════════════════════════════════════════════════════════${NC}"
 echo -e "${GREEN}🛍️  ShopSphere - Standalone Project Setup${NC}"
@@ -27,9 +28,9 @@ PYTHON_VERSION=$(python3 -c 'import sys; print(".".join(map(str, sys.version_inf
 echo -e "${GREEN}✅ Python ${PYTHON_VERSION} found${NC}\n"
 
 # Create virtual environment if it doesn't exist
-if [ ! -d "$SCRIPT_DIR/venv" ]; then
+if [ ! -d "$PROJECT_ROOT/venv" ]; then
     echo -e "${BLUE}📦 Creating virtual environment...${NC}"
-    python3 -m venv "$SCRIPT_DIR/venv"
+    python3 -m venv "$PROJECT_ROOT/venv"
     echo -e "${GREEN}✅ Virtual environment created${NC}\n"
 else
     echo -e "${GREEN}✅ Virtual environment already exists${NC}\n"
@@ -37,7 +38,7 @@ fi
 
 # Activate virtual environment
 echo -e "${BLUE}🔌 Activating virtual environment...${NC}"
-source "$SCRIPT_DIR/venv/bin/activate"
+source "$PROJECT_ROOT/venv/bin/activate"
 echo -e "${GREEN}✅ Virtual environment activated${NC}\n"
 
 # Upgrade pip
@@ -60,10 +61,10 @@ echo -e "${BLUE}🔐 Checking Groq API configuration...${NC}"
 if [ -z "$GROQ_API_KEY" ]; then
     echo -e "${YELLOW}⚠️  GROQ_API_KEY environment variable not set${NC}"
     
-    if [ -f "$SCRIPT_DIR/.env" ]; then
+    if [ -f "$PROJECT_ROOT/.env" ]; then
         echo -e "${GREEN}✅ Found .env file, loading variables...${NC}"
         set -a
-        source "$SCRIPT_DIR/.env"
+        source "$PROJECT_ROOT/.env"
         set +a
     else
         echo -e "${YELLOW}   Or create a .env file:${NC}"
