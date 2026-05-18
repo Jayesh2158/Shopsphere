@@ -24,12 +24,25 @@ import json
 import re
 from llm_factory import initialize_llm
 
+
+def _to_float(value, default: float) -> float:
+    """Coerce a tool argument to float; the LLM commonly emits numbers as strings (e.g. '$1,000')."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        cleaned = re.sub(r"[^\d.\-]", "", value)
+        try:
+            return float(cleaned) if cleaned else default
+        except ValueError:
+            return default
+    return default
+
 # ─────────────────────────────────────────────
 # ═══ PRODUCT AGENT TOOLS (5) ═══
 # ─────────────────────────────────────────────
 
 @tool
-def search_products(query: str, category: str = "all", max_price: float = 10000.0) -> str:
+def search_products(query: str, category: str = "all", max_price: str = "10000") -> str:
     """
     Search for products in the ShopSphere catalog by keyword, category, and max price.
 
@@ -44,6 +57,7 @@ def search_products(query: str, category: str = "all", max_price: float = 10000.
         str: JSON list of matching products with product_id, name, category, price,
              rating, and availability.
     """
+    max_price = _to_float(max_price, 10000.0)
     catalog = [
         {"product_id": "P001", "name": "Nike Air Zoom Pegasus 40", "category": "footwear", "price": 130.0, "rating": 4.7, "availability": "In Stock"},
         {"product_id": "P002", "name": "Adidas Ultraboost 23", "category": "footwear", "price": 190.0, "rating": 4.8, "availability": "In Stock"},
@@ -193,7 +207,7 @@ def get_recommendations(user_id: str) -> str:
 
 
 @tool
-def apply_coupon(code: str, cart_total: float) -> str:
+def apply_coupon(code: str, cart_total: str) -> str:
     """
     Validate and apply a discount coupon code to a shopping cart total.
 
@@ -205,6 +219,7 @@ def apply_coupon(code: str, cart_total: float) -> str:
         str: JSON with original_total, discount_amount, final_total, and success message,
              or an error if the code is invalid or minimum spend not met.
     """
+    cart_total = _to_float(cart_total, 0.0)
     coupons = {
         "SUMMER20": {"type": "percentage", "value": 20, "min_spend": 50.0},
         "SAVE10":   {"type": "fixed",      "value": 10, "min_spend": 30.0},
@@ -396,7 +411,19 @@ def build_product_agent(llm) -> object:
         "You have NO access to order, shipment, or return information — "
         "for those queries, politely inform the customer they'll be transferred. "
         "Always provide accurate catalog data and helpful purchasing guidance. "
-        "Limit to at most 5 tool calls per response."
+        "Limit to at most 5 tool calls per response.\n\n"
+        "RESPONSE FORMATTING — when showing product details, NEVER dump raw JSON. "
+        "Render EACH product as a markdown block with every field on its own line:\n\n"
+        "<category-emoji> **<Product Name>**\n"
+        "⭐ Rating: <rating>/5\n"
+        "💰 Price: $<price>\n"
+        "📦 Stock: <availability>\n"
+        "✨ <one-line description of who this best suits, with 1-2 emojis matching the use case>\n\n"
+        "Category emoji map: 👟 footwear, 📱 electronics, 👕 clothing, ⚽ sports, 🏠 home. "
+        "Pick the emoji per product (a results list may mix categories). "
+        "Use-case emoji examples: 🏃 running, 💪 training, 🧘 yoga, 🎧 audio, ✈️ travel, 🎒 commute, 🌧️ outdoors. "
+        "Separate multiple products with a blank line. Lead the response with a brief one-line summary "
+        "(e.g. \"Found 3 matches under $150:\") before the product blocks."
     )
     return create_react_agent(model=llm, tools=product_tools, prompt=system_prompt)
 

@@ -52,7 +52,68 @@ from part_c_multi_agent import (
     build_product_agent,
     build_order_agent,
     orchestrate,
+    apply_coupon,
 )
+
+
+def force_md_line_breaks(text: str) -> str:
+    """Convert single newlines to markdown hard breaks so each field renders on its own line."""
+    if not text:
+        return text
+    # Protect existing paragraph breaks, hard-break the rest, then restore.
+    return text.replace("\n\n", "<PARA>").replace("\n", "  \n").replace("<PARA>", "\n\n")
+
+
+_TOAST_PALETTE = {
+    "success": ("#16a34a", "#dcfce7", "✅"),
+    "error":   ("#dc2626", "#fee2e2", "❌"),
+    "warning": ("#d97706", "#fef3c7", "⚠️"),
+    "info":    ("#2563eb", "#dbeafe", "ℹ️"),
+}
+
+
+def show_toast(message: str, kind: str = "success", duration_ms: int = 5000) -> None:
+    """Top-center toast injected into the parent document so it sits above Streamlit's toolbar."""
+    import uuid
+    from streamlit.components.v1 import html as _components_html
+    border, bg, icon = _TOAST_PALETTE.get(kind, _TOAST_PALETTE["info"])
+    tid = f"t{uuid.uuid4().hex[:8]}"
+    payload = json.dumps(f"{icon} {message}")
+    fade_at = max(0, duration_ms - 300)
+    js = f"""
+<script>
+(function() {{
+    var doc = (window.parent && window.parent.document) || document;
+    var toast = doc.createElement('div');
+    toast.id = '{tid}';
+    toast.textContent = {payload};
+    toast.style.cssText = [
+        'position:fixed',
+        'top:1rem',
+        'left:50%',
+        'transform:translateX(-50%)',
+        'background:{bg}',
+        'color:{border}',
+        'border:1px solid {border}',
+        'padding:0.7rem 1.4rem',
+        'border-radius:0.5rem',
+        'font-weight:600',
+        'font-family:sans-serif',
+        'font-size:0.95rem',
+        'z-index:2147483647',
+        'box-shadow:0 6px 16px rgba(0,0,0,0.18)',
+        'max-width:80vw',
+        'text-align:center',
+        'transition:opacity 0.3s ease-out',
+        'pointer-events:none'
+    ].join(';');
+    doc.body.appendChild(toast);
+    setTimeout(function() {{ toast.style.opacity = '0'; }}, {fade_at});
+    setTimeout(function() {{ if (toast.parentNode) toast.parentNode.removeChild(toast); }}, {duration_ms});
+}})();
+</script>
+"""
+    _components_html(js, height=0)
 
 # ─────────────────────────────────────────────
 # PAGE CONFIG
@@ -107,7 +168,6 @@ st.markdown("""
 # SIDEBAR NAVIGATION
 # ─────────────────────────────────────────────
 with st.sidebar:
-    st.image("https://via.placeholder.com/150x50?text=ShopSphere", width="stretch")
     st.title("🛍️ ShopSphere")
     st.divider()
     
@@ -154,12 +214,18 @@ if "llm_error" not in st.session_state:
 if "init_attempted" not in st.session_state:
     st.session_state.init_attempted = False
 
-if "llm" not in st.session_state and not st.session_state.init_attempted:
+import part_c_multi_agent as _agent_module
+_agent_module_mtime = Path(_agent_module.__file__).stat().st_mtime
+_agents_stale = st.session_state.get("agent_module_mtime") != _agent_module_mtime
+
+if ("llm" not in st.session_state and not st.session_state.init_attempted) or _agents_stale:
     st.session_state.init_attempted = True
     try:
-        st.session_state.llm = initialize_llm()
+        if "llm" not in st.session_state:
+            st.session_state.llm = initialize_llm()
         st.session_state.product_agent = build_product_agent(st.session_state.llm)
         st.session_state.order_agent = build_order_agent(st.session_state.llm)
+        st.session_state.agent_module_mtime = _agent_module_mtime
         st.session_state.llm_error = None
     except Exception as e:
         # Handle the error
@@ -292,15 +358,15 @@ elif page == "🔍 Product Search":
                 )
                 
                 if not is_valid:
-                    st.error(f"❌ Invalid query: {error_msg}")
+                    show_toast(f"Invalid query: {error_msg}", kind="error")
                     st.stop()
-                
+
                 # ✅ GUARDRAIL: Validate price
                 is_valid_price, error_msg_price = InputValidator.validate_price(max_price)
                 if not is_valid_price:
-                    st.error(f"❌ Invalid price: {error_msg_price}")
+                    show_toast(f"Invalid price: {error_msg_price}", kind="error")
                     st.stop()
-                
+
                 with st.spinner("Searching..."):
                     try:
                         # Call the orchestrator to route and process the query
@@ -310,26 +376,26 @@ elif page == "🔍 Product Search":
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
-                        
+
                         # ✅ GUARDRAIL: Filter response
                         is_safe, warning, filtered_response = OutputFilter.filter_response(result["response"])
                         if warning:
-                            st.warning(f"⚠️ {warning}")
-                        
+                            show_toast(warning, kind="warning")
+
                         # Display results
-                        st.success("Search completed!")
-                        
+                        show_toast("Search completed!", kind="success")
+
                         col1, col2 = st.columns([3, 1])
                         with col1:
                             st.write("**AI Agent Response:**")
-                            st.info(filtered_response)
+                            st.info(force_md_line_breaks(filtered_response))
                         with col2:
                             st.metric("Agent Used", result["agent_used"].upper())
-                        
+
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please enter a search query")
+                show_toast("Please enter a search query", kind="warning")
     
     with tab2:
         st.subheader("Browse by Category")
@@ -353,15 +419,15 @@ elif page == "🔍 Product Search":
                                 st.session_state.product_agent,
                                 st.session_state.order_agent
                             )
-                            st.success("Browse completed!")
-                            st.info(result["response"])
+                            show_toast("Browse completed!", kind="success")
+                            st.info(force_md_line_breaks(result["response"]))
                         except Exception as e:
-                            st.error(f"Error: {str(e)}")
-    
+                            show_toast(f"Error: {str(e)}", kind="error")
+
     with tab3:
         st.subheader("Personalized Recommendations")
         user_id = st.text_input("Enter your User ID", placeholder="e.g., USR-001")
-        
+
         if st.button("Get Recommendations", type="primary", width="stretch"):
             if user_id:
                 with st.spinner("Finding recommendations..."):
@@ -372,12 +438,12 @@ elif page == "🔍 Product Search":
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
-                        st.success("Recommendations loaded!")
-                        st.info(result["response"])
+                        show_toast("Recommendations loaded!", kind="success")
+                        st.info(force_md_line_breaks(result["response"]))
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please enter your User ID")
+                show_toast("Please enter your User ID", kind="warning")
 
 # ─────────────────────────────────────────────
 # PAGE: ORDERS
@@ -406,12 +472,12 @@ elif page == "📦 Orders":
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
-                        st.success("Order found!")
-                        st.info(result["response"])
+                        show_toast("Order found!", kind="success")
+                        st.info(force_md_line_breaks(result["response"]))
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please enter Order ID and Email")
+                show_toast("Please enter Order ID and Email", kind="warning")
     
     with tab2:
         st.subheader("Cancel Order")
@@ -433,12 +499,12 @@ elif page == "📦 Orders":
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
-                        st.success("Cancellation processed!")
-                        st.info(result["response"])
+                        show_toast("Cancellation processed!", kind="success")
+                        st.info(force_md_line_breaks(result["response"]))
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please provide Order ID and reason")
+                show_toast("Please provide Order ID and reason", kind="warning")
     
     with tab3:
         st.subheader("Track Shipment")
@@ -457,12 +523,12 @@ elif page == "📦 Orders":
                             st.session_state.product_agent,
                             st.session_state.order_agent
                         )
-                        st.success("Tracking data retrieved!")
-                        st.info(result["response"])
+                        show_toast("Tracking data retrieved!", kind="success")
+                        st.info(force_md_line_breaks(result["response"]))
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please enter a tracking number")
+                show_toast("Please enter a tracking number", kind="warning")
     
     with tab4:
         st.subheader("Apply Coupon Code")
@@ -479,18 +545,21 @@ elif page == "📦 Orders":
             if coupon_code and cart_total > 0:
                 with st.spinner("Applying coupon..."):
                     try:
-                        query = f"Apply coupon code {coupon_code} to a cart with total ${cart_total}"
-                        result = orchestrate(
-                            query,
-                            st.session_state.product_agent,
-                            st.session_state.order_agent
-                        )
-                        st.success("Coupon applied!")
-                        st.info(result["response"])
+                        raw = apply_coupon.invoke({"code": coupon_code, "cart_total": str(cart_total)})
+                        data = json.loads(raw)
+                        if "error" in data:
+                            show_toast(data["error"], kind="error")
+                        else:
+                            show_toast(data.get("message", "Coupon applied!"), kind="success")
+                            st.info(
+                                f"💰 Original: ${data['original_total']:.2f}  \n"
+                                f"🎟️ Discount: -${data['discount_amount']:.2f}  \n"
+                                f"✅ Final total: ${data['final_total']:.2f}"
+                            )
                     except Exception as e:
-                        st.error(f"Error: {str(e)}")
+                        show_toast(f"Error: {str(e)}", kind="error")
             else:
-                st.warning("Please enter coupon code and cart total")
+                show_toast("Please enter coupon code and cart total", kind="warning")
 
 # ─────────────────────────────────────────────
 # PAGE: AI ASSISTANT
@@ -533,29 +602,29 @@ elif page == "💬 AI Assistant":
         )
         
         if not is_valid:
-            st.error(f"❌ Invalid input: {error_msg}")
+            show_toast(f"Invalid input: {error_msg}", kind="error")
             st.stop()
-        
+
         # Check token budget before processing
         if token_budget.is_daily_limit_exceeded():
-            st.error("❌ Daily token limit exceeded. Please try again tomorrow.")
+            show_toast("Daily token limit exceeded. Please try again tomorrow.", kind="error")
             st.stop()
-        
+
         # Check rate limits
         rate_check = rate_limiter.can_make_request(tokens=500)
         if not rate_check["allowed"]:
             wait_time = rate_check["wait_seconds"]
             reason = rate_check["reason"]
             if reason == "minute_limit":
-                st.warning(f"⏳ Too many requests. Please wait {wait_time} seconds.")
+                show_toast(f"Too many requests. Please wait {wait_time} seconds.", kind="warning")
             else:
-                st.warning(f"⏳ Rate limit exceeded. Please wait {wait_time} seconds.")
+                show_toast(f"Rate limit exceeded. Please wait {wait_time} seconds.", kind="warning")
             st.stop()
-        
+
         # Check if message will exceed token limit
         estimated_tokens = token_counter.count_tokens(sanitized_input)
         if token_counter.will_exceed_limit(sanitized_input, estimated_tokens + 500, limit=3500):
-            st.error("⚠️ Your message is too long. Please use shorter queries.")
+            show_toast("Your message is too long. Please use shorter queries.", kind="error")
             st.stop()
         
         # Add user message to history
@@ -592,7 +661,7 @@ elif page == "💬 AI Assistant":
                     })
                     
                     with st.chat_message("assistant"):
-                        st.markdown(response_text)
+                        st.markdown(force_md_line_breaks(response_text))
                         with st.caption(f"🤖 Agent: {result['agent_used'].upper()}"):
                             st.write("")
                     
@@ -675,10 +744,10 @@ elif page == "⚙️ Settings":
     with col1:
         if st.button("Clear Chat History"):
             st.session_state.chat_history = []
-            st.success("Chat history cleared!")
+            show_toast("Chat history cleared!", kind="success")
     with col2:
         if st.button("Export Chat"):
-            st.info("Export feature coming soon!")
+            show_toast("Export feature coming soon!", kind="info")
     
     st.divider()
     

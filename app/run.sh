@@ -98,7 +98,7 @@ echo -e "   • View usage stats in Settings → Usage Statistics\n"
 
 # Launch Streamlit app
 cd "$SCRIPT_DIR"
-streamlit run streamlit_app.py
+streamlit run streamlit_app.py --server.headless true
 
 # Deactivate virtual environment on exit
 deactivate 2>/dev/null || true
